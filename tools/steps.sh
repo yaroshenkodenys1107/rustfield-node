@@ -318,6 +318,7 @@ GAME_DATA=/var/lib/pterodactyl      # the game servers' files (maps, player data
 GAME_LABEL=Service=Pterodactyl      # Wings puts this label on every game server box
 GAME_NETWORK=pterodactyl_nw         # Wings makes this network for the game servers
 LOG_ROTATE=/etc/logrotate.d/$PROJECT
+TMP_RULE=/etc/tmpfiles.d/$PROJECT.conf   # keeps Wings's /tmp/pterodactyl from being cleaned away: see node_tmpfiles_text
 SETTINGS_SUM=/etc/pterodactyl/rustfield-settings.md5   # see install_settings
 # Game images are not ours to name, but they come from these places (Pterodactyl's yolks and egg images).
 GAME_IMAGES='^ghcr\.io/(pterodactyl|parkervcp|ptero-eggs|pelican-eggs)/|(^|/)(yolks|installers)[:/]'
@@ -468,17 +469,34 @@ node_write_settings() {
   node_wings_text >"$WINGS_CONFIG"
   umask 022
   node_rotate_text >"$LOG_ROTATE"
+  node_tmpfiles_text >"$TMP_RULE"
+  systemd-tmpfiles --create "$TMP_RULE"
   node_settings_sum >"$SETTINGS_SUM"
 }
 
 # The fingerprint of what THIS code writes from the saved values (not of the files: Wings rewrites its own file).
 node_settings_sum() {
-  { node_env_text; node_wings_text; node_rotate_text; if node_has_metrics; then node_agents_text; fi; } | md5sum | cut -d' ' -f1
+  { node_env_text; node_wings_text; node_rotate_text; node_tmpfiles_text; if node_has_metrics; then node_agents_text; fi; } | md5sum | cut -d' ' -f1
 }
 # Does this node have its metrics key? (Then the monitoring agents run.)
 node_has_metrics() { [[ -n ${JOIN[METRICS_ID]:-} && -n ${JOIN[METRICS_SECRET]:-} && -n ${JOIN[METRICS_URL]:-} ]]; }
 
-# The three files, as text.
+# Wings writes every install script into /tmp/pterodactyl (the folder is mounted into its box). Ubuntu cleans /tmp: a
+# folder unused for 10 days is deleted. Then the box keeps a dead copy of it and every install fails with "mkdir
+# /tmp/pterodactyl/<id>: no such file or directory" (seen 2026-11-18: HELLIS could not be installed). So this rule makes
+# the folder at every boot (d) and tells the cleaning never to touch it (x). The text is part of the fingerprint, so
+# `update` writes it on older nodes too (and restarts Wings, which then sees the new folder).
+node_tmpfiles_text() {
+  cat <<EOT
+# Rustfield.eu node: Wings writes every install script into /tmp/pterodactyl (mounted into the Wings container).
+# Ubuntu deletes /tmp folders unused for 10 days, which made the install of HELLIS fail (2026-11-18).
+# d = make the folder at boot, x = never clean it.
+d /tmp/pterodactyl 0755 root root -
+x /tmp/pterodactyl
+EOT
+}
+
+# The files, as text.
 node_env_text() {
   cat <<EOT
 # This node's settings. Made by ./rustfield-node-install from the join code. NEVER in git (the repo is public).
@@ -847,7 +865,7 @@ delete_scan() {
   fi
   for f in "${WINGS_FOLDERS[@]}"; do if [[ -e $f ]]; then D_FOLDERS+=("$f"); fi; done
   if [[ -d $GAME_DATA ]]; then D_BYTES=$(du -sb "$GAME_DATA" 2>/dev/null | cut -f1 || echo 0); fi
-  for f in "$LOG_ROTATE" "/usr/local/bin/$PROJECT" "/etc/systemd/system/$PIN_UNIT.service" "/etc/systemd/system/$PIN_UNIT.timer"; do if [[ -e $f || -L $f ]]; then D_FILES+=("$f"); fi; done
+  for f in "$LOG_ROTATE" "$TMP_RULE" "/usr/local/bin/$PROJECT" "/etc/systemd/system/$PIN_UNIT.service" "/etc/systemd/system/$PIN_UNIT.timer"; do if [[ -e $f || -L $f ]]; then D_FILES+=("$f"); fi; done
   ui_spinner_stop
 }
 

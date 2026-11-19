@@ -16,7 +16,8 @@
 - `tools/steps.sh` — every step; its "Look" part is a copy of the main project's. ShellCheck checks it directly
   (`checks.yml` lists it: `-x` alone only follows it).
 - On the server, outside this folder: `/etc/pterodactyl/config.yml` (Wings settings with its key, root only),
-  `/var/lib/pterodactyl` (game files), `/var/log/pterodactyl`, `/etc/logrotate.d/rustfield-node`, and `.env` here
+  `/var/lib/pterodactyl` (game files), `/var/log/pterodactyl`, `/etc/logrotate.d/rustfield-node`, `/etc/tmpfiles.d/rustfield-node.conf` (makes `/tmp/pterodactyl` at boot and keeps Ubuntu's
+  10-day /tmp cleaning away from it; without it every install fails after 10 quiet days, found 2026-11-18), and `.env` here
   (tunnel key, root only, never in git).
 - Wings listens on 443 inside Docker: the panel sends Wings ITS settings after every change of the node (port 443),
   and Wings takes them over; any other port would be replaced and the tunnel would lose Wings.
