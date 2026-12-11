@@ -648,8 +648,9 @@ install_shortcut() {
 # every server that is added, deleted or moved. With no pinned game server the programs may use every thread.
 PIN_PROGRAMS=(rustfield-node-wings rustfield-node-cloudflared rustfield-node-exporter rustfield-node-cadvisor rustfield-node-sender)
 PIN_UNIT=rustfield-node-pin
-# Extra boxes that may use the node's free power but must stay off the game servers' threads: every box with this label
-# gets every thread that no game server uses (e.g. the Rustfield.eu GitHub runner, user 2026-11-30: "take as much as we can").
+# Extra boxes that may use the node's spare power (e.g. the Rustfield.eu GitHub runner): every box with this label may use
+# EVERY thread, never a fixed part (user, 2026-12-11: "the builder mustn't take fixed quantity of threads - it must take
+# each when working"). Its very low cpu_shares (in its own compose.yaml) give the game servers first call on any thread.
 PIN_OFFGAME_LABEL=rustfield.pin=offgame
 
 # Prints the threads to use, like "7,15": the last thread of the cores of every running game server. Nothing if there is none.
@@ -666,29 +667,11 @@ pin_targets() {
   if ((${#list[@]})); then printf '%s\n' "${list[@]}" | sort -nu | paste -sd,; fi
 }
 
-# Prints every thread that no running game server uses, like "2-15" written out as "2,3,...,15". Nothing if the game
-# servers use them all (or none is pinned: then there is nothing to keep away from).
-pin_free() {
-  local id cpus part from to i all used=()
-  while read -r id; do
-    if [[ -z $id ]]; then continue; fi
-    cpus=$(docker inspect -f '{{.HostConfig.CpusetCpus}}' "$id" 2>/dev/null) || cpus=''
-    for part in ${cpus//,/ }; do
-      from=${part%-*} to=${part#*-}
-      if [[ $from =~ ^[0-9]+$ && $to =~ ^[0-9]+$ ]]; then for ((i = from; i <= to; i++)); do used[i]=1; done; fi
-    done
-  done < <(docker ps -q --filter "label=$GAME_LABEL" --filter "label=ContainerType=server_process")
-  if ((${#used[@]} == 0)); then return 0; fi
-  all=$(nproc)
-  for ((i = 0; i < all; i++)); do if [[ -z ${used[i]:-} ]]; then printf '%s\n' "$i"; fi; done | paste -sd,
-}
-
 pin_node() {
-  local targets name free id
-  free=$(pin_free)
+  local targets name id
   while read -r id; do
     if [[ -z $id ]]; then continue; fi
-    docker update --cpuset-cpus "${free:-0-$(($(nproc) - 1))}" "$id" >/dev/null || ui_fail "Could not pin box $id."
+    docker update --cpuset-cpus "0-$(($(nproc) - 1))" "$id" >/dev/null || ui_fail "Could not unpin box $id."
   done < <(docker ps -q --filter "label=$PIN_OFFGAME_LABEL")
   targets=$(pin_targets)
   for name in "${PIN_PROGRAMS[@]}"; do
