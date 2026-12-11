@@ -671,12 +671,12 @@ pin_node() {
   local targets name id
   while read -r id; do
     if [[ -z $id ]]; then continue; fi
-    docker update --cpuset-cpus "0-$(($(nproc) - 1))" "$id" >/dev/null || ui_fail "Could not unpin box $id."
+    docker update --cpuset-cpus "0-$(($(nproc --all) - 1))" "$id" >/dev/null || ui_fail "Could not unpin box $id."
   done < <(docker ps -q --filter "label=$PIN_OFFGAME_LABEL")
   targets=$(pin_targets)
   for name in "${PIN_PROGRAMS[@]}"; do
     if ! docker inspect "$name" >/dev/null 2>&1; then continue; fi
-    docker update --cpuset-cpus "${targets:-0-$(($(nproc) - 1))}" "$name" >/dev/null || ui_fail "Could not pin $name."
+    docker update --cpuset-cpus "${targets:-0-$(($(nproc --all) - 1))}" "$name" >/dev/null || ui_fail "Could not pin $name."
   done
   if [[ -n $targets ]]; then ui_ok "The node's programs run on thread(s) $targets (the last one of each game server's cores)."
   else ui_ok "No pinned game server: the node's programs may use every thread."; fi
@@ -790,7 +790,7 @@ show_status() {
   printf '%s\n' "$(ui_stem)"
   printf '%s %sServer%s\n' "$(ui_branch 1 2)" "$E_BOLD$E_TEXT" "$E_0"
   status_meter 1 Memory $((mem_used * 100 / mem_total)) "$(ui_bytes "$mem_used") / $(ui_bytes "$mem_total")"
-  status_meter 2 CPU "$cpu" "$cpu % · $(nproc) cores"
+  status_meter 2 CPU "$cpu" "$cpu % · $(nproc --all) cores"
   status_meter 3 Disk $((disk_used * 100 / disk_size)) "$(ui_bytes "$disk_used") / $(ui_bytes "$disk_size")"
   printf '%s  %s %s%-6s%s %s%s%s\n' "$(ui_stem)" "$(ui_branch 4 4)" "$E_TEXT2" Up "$E_0" "$E_TEXT" \
     "$(ui_age "$(awk '{print int($1)}' /proc/uptime)" long)" "$E_0"
